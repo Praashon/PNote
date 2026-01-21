@@ -6,8 +6,9 @@ import { getDueNotes } from "@/lib/api/notes";
 import type { ReviewOutcome } from "@/lib/sm2";
 import { useEffect, useState } from "react";
 
-interface Note {
-  id: string;
+interface ReviewableVersion {
+  id: string; // Version ID
+  noteId: string;
   content: string;
   importance: string;
   explanation: string;
@@ -17,14 +18,14 @@ interface Note {
 }
 
 export default function ReviewPage() {
-  const [queue, setQueue] = useState<Note[]>([]);
+  const [queue, setQueue] = useState<ReviewableVersion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function loadQueue() {
       try {
-        const notes = await getDueNotes();
-        setQueue(notes);
+        const versions = await getDueNotes();
+        setQueue(versions);
       } catch (error) {
         console.error("Failed to load review queue:", error);
       } finally {
@@ -34,16 +35,19 @@ export default function ReviewPage() {
     loadQueue();
   }, []);
 
-  const handleReviewSubmit = async (noteId: string, outcome: ReviewOutcome) => {
+  const handleReviewSubmit = async (
+    versionId: string,
+    outcome: ReviewOutcome,
+  ) => {
     try {
-      await createReview({ noteId, outcome });
+      // Now passing versionId to createReview
+      await createReview({ versionId, outcome });
     } catch (error) {
       console.error("Failed to submit review:", error);
     }
   };
 
   const handleSessionComplete = () => {
-    // Optional: Could redirect or show analytics
     console.log("Review session complete");
   };
 

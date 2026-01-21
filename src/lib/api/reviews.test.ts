@@ -5,14 +5,19 @@ import { auth } from "@/lib/auth";
 
 vi.mock("@/lib/db", () => ({
   db: {
-    note: {
+    noteVersion: {
       findFirst: vi.fn(),
       update: vi.fn(),
     },
     review: {
       create: vi.fn(),
     },
-    $transaction: vi.fn((callback) => callback(db)),
+    $transaction: vi.fn((callback) =>
+      callback({
+        noteVersion: { update: vi.fn() },
+        review: { create: vi.fn(() => ({ id: "review-1" })) },
+      }),
+    ),
   },
 }));
 
@@ -20,27 +25,36 @@ vi.mock("@/lib/auth", () => ({
   auth: vi.fn(),
 }));
 
-describe("Review Business Logic with SM-2", () => {
+describe("Review Business Logic with SM-2 (NoteVersion)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  const mockNote = {
-    id: "n1",
+  const mockVersion = {
+    id: "v1",
+    noteId: "n1",
     state: "Strong",
-    userId: "u1",
     easeFactor: 2.5,
     interval: 6,
     repetitions: 2,
+    note: { userId: "u1" },
   };
 
   it("should transition state to Forgotten on 'forgotten' outcome", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue(mockNote);
+    (db.noteVersion.findFirst as any).mockResolvedValue(mockVersion);
 
-    await createReview({ noteId: "n1", outcome: "forgotten" });
+    const mockTx = {
+      noteVersion: { update: vi.fn() },
+      review: { create: vi.fn(() => ({ id: "review-1" })) },
+    };
+    (db.$transaction as any).mockImplementation((callback: any) =>
+      callback(mockTx),
+    );
 
-    expect(db.note.update).toHaveBeenCalledWith(
+    await createReview({ versionId: "v1", outcome: "forgotten" });
+
+    expect(mockTx.noteVersion.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ state: "Forgotten" }),
       }),
@@ -49,11 +63,19 @@ describe("Review Business Logic with SM-2", () => {
 
   it("should transition state to Weak on 'unsure' outcome", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue(mockNote);
+    (db.noteVersion.findFirst as any).mockResolvedValue(mockVersion);
 
-    await createReview({ noteId: "n1", outcome: "unsure" });
+    const mockTx = {
+      noteVersion: { update: vi.fn() },
+      review: { create: vi.fn(() => ({ id: "review-1" })) },
+    };
+    (db.$transaction as any).mockImplementation((callback: any) =>
+      callback(mockTx),
+    );
 
-    expect(db.note.update).toHaveBeenCalledWith(
+    await createReview({ versionId: "v1", outcome: "unsure" });
+
+    expect(mockTx.noteVersion.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ state: "Weak" }),
       }),
@@ -62,14 +84,22 @@ describe("Review Business Logic with SM-2", () => {
 
   it("should transition state to Strong on 'still-understood' outcome", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue({
-      ...mockNote,
+    (db.noteVersion.findFirst as any).mockResolvedValue({
+      ...mockVersion,
       state: "Weak",
     });
 
-    await createReview({ noteId: "n1", outcome: "still-understood" });
+    const mockTx = {
+      noteVersion: { update: vi.fn() },
+      review: { create: vi.fn(() => ({ id: "review-1" })) },
+    };
+    (db.$transaction as any).mockImplementation((callback: any) =>
+      callback(mockTx),
+    );
 
-    expect(db.note.update).toHaveBeenCalledWith(
+    await createReview({ versionId: "v1", outcome: "still-understood" });
+
+    expect(mockTx.noteVersion.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ state: "Strong" }),
       }),
@@ -78,11 +108,19 @@ describe("Review Business Logic with SM-2", () => {
 
   it("should update SM-2 fields on review", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue(mockNote);
+    (db.noteVersion.findFirst as any).mockResolvedValue(mockVersion);
 
-    await createReview({ noteId: "n1", outcome: "still-understood" });
+    const mockTx = {
+      noteVersion: { update: vi.fn() },
+      review: { create: vi.fn(() => ({ id: "review-1" })) },
+    };
+    (db.$transaction as any).mockImplementation((callback: any) =>
+      callback(mockTx),
+    );
 
-    expect(db.note.update).toHaveBeenCalledWith(
+    await createReview({ versionId: "v1", outcome: "still-understood" });
+
+    expect(mockTx.noteVersion.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           nextReviewDate: expect.any(Date),

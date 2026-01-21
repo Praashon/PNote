@@ -3,13 +3,28 @@ import { createNote, getNotes } from "./notes";
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
 
-// Mock dependencies
+// Mock dependencies - now includes noteVersion and $transaction
 vi.mock("@/lib/db", () => ({
   db: {
     note: {
       create: vi.fn(),
       findMany: vi.fn(),
+      update: vi.fn(),
     },
+    noteVersion: {
+      create: vi.fn(),
+    },
+    $transaction: vi.fn((callback) =>
+      callback({
+        note: {
+          create: vi.fn(() => ({ id: "note-1" })),
+          update: vi.fn(),
+        },
+        noteVersion: {
+          create: vi.fn(() => ({ id: "version-1", versionNumber: 1 })),
+        },
+      }),
+    ),
   },
 }));
 
@@ -41,13 +56,21 @@ describe("Note Access Layer", () => {
       ).rejects.toThrow("Missing required fields");
     });
 
-    it("should create note with correct data and ownership", async () => {
+    it("should create note with version via transaction", async () => {
       (auth as any).mockResolvedValue({ user: { id: "user-1" } });
-      (db.note.create as any).mockResolvedValue({
-        id: "note-1",
-        content: "test",
-        userId: "user-1",
-      });
+
+      const mockTx = {
+        note: {
+          create: vi.fn(() => ({ id: "note-1" })),
+          update: vi.fn(),
+        },
+        noteVersion: {
+          create: vi.fn(() => ({ id: "version-1", versionNumber: 1 })),
+        },
+      };
+      (db.$transaction as any).mockImplementation((callback: any) =>
+        callback(mockTx),
+      );
 
       const result = await createNote({
         content: "test",
@@ -56,29 +79,35 @@ describe("Note Access Layer", () => {
         initialState: "Strong",
       });
 
-      expect(result).toEqual({
-        id: "note-1",
-        content: "test",
-        userId: "user-1",
-      });
-      expect(db.note.create).toHaveBeenCalledWith(
+      expect(result.note.id).toBe("note-1");
+      expect(result.version.id).toBe("version-1");
+      expect(mockTx.note.create).toHaveBeenCalled();
+      expect(mockTx.noteVersion.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            userId: "user-1",
+            content: "test",
             state: "Strong",
+            initialState: "Strong",
           }),
         }),
       );
     });
 
-    it("should create note with Weak state when initialState is Unsure", async () => {
+    it("should create note with Weak state when initialState is Weak", async () => {
       (auth as any).mockResolvedValue({ user: { id: "user-1" } });
-      (db.note.create as any).mockResolvedValue({
-        id: "note-2",
-        content: "test",
-        userId: "user-1",
-        state: "Weak",
-      });
+
+      const mockTx = {
+        note: {
+          create: vi.fn(() => ({ id: "note-2" })),
+          update: vi.fn(),
+        },
+        noteVersion: {
+          create: vi.fn(() => ({ id: "version-2", versionNumber: 1 })),
+        },
+      };
+      (db.$transaction as any).mockImplementation((callback: any) =>
+        callback(mockTx),
+      );
 
       await createNote({
         content: "test",
@@ -87,10 +116,11 @@ describe("Note Access Layer", () => {
         initialState: "Weak",
       });
 
-      expect(db.note.create).toHaveBeenCalledWith(
+      expect(mockTx.noteVersion.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             state: "Weak",
+            initialState: "Weak",
           }),
         }),
       );
@@ -98,7 +128,7 @@ describe("Note Access Layer", () => {
   });
 
   describe("getNotes", () => {
-    it("should enforce user ownership", async () => {
+    it("should enforce user ownership and include versions", async () => {
       (auth as any).mockResolvedValue({ user: { id: "user-1" } });
       (db.note.findMany as any).mockResolvedValue([]);
 
@@ -107,6 +137,9 @@ describe("Note Access Layer", () => {
       expect(db.note.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { userId: "user-1" },
+          include: expect.objectContaining({
+            versions: expect.any(Object),
+          }),
         }),
       );
     });

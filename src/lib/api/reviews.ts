@@ -4,25 +4,34 @@ import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { calculateSM2, outcomeToState, type ReviewOutcome } from "@/lib/sm2";
 
+/**
+ * Create a review for a specific note version
+ */
 export async function createReview(data: {
-  noteId: string;
+  versionId: string;
   outcome: ReviewOutcome;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Unauthorized");
 
-  const note = await db.note.findFirst({
-    where: { id: data.noteId, userId: session.user.id },
+  // Find the version and verify ownership via note
+  const version = await db.noteVersion.findFirst({
+    where: { id: data.versionId },
+    include: {
+      note: true,
+    },
   });
 
-  if (!note) throw new Error("Note not found or unauthorized");
+  if (!version || version.note.userId !== session.user.id) {
+    throw new Error("Version not found or unauthorized");
+  }
 
   // Calculate new SM-2 parameters
   const sm2Result = calculateSM2(
     {
-      easeFactor: note.easeFactor,
-      interval: note.interval,
-      repetitions: note.repetitions,
+      easeFactor: version.easeFactor,
+      interval: version.interval,
+      repetitions: version.repetitions,
     },
     data.outcome,
   );
@@ -35,14 +44,14 @@ export async function createReview(data: {
     // Create review record
     const review = await tx.review.create({
       data: {
-        noteId: data.noteId,
+        versionId: data.versionId,
         outcome: data.outcome,
       },
     });
 
-    // Update note with new SM-2 parameters and state
-    await tx.note.update({
-      where: { id: data.noteId },
+    // Update version with new SM-2 parameters and state
+    await tx.noteVersion.update({
+      where: { id: data.versionId },
       data: {
         state: newState,
         lastReviewedAt: new Date(),

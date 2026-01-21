@@ -11,12 +11,19 @@ export function NoteEntry({
   initialDraft,
   onSave,
   onToggleZenMode,
+  initialContent,
+  initialImportance,
+  initialExplanation,
 }: NoteEntryProps) {
   // State
-  const [content, setContent] = useState(initialDraft?.content || "");
-  const [importance, setImportance] = useState(initialDraft?.importance || "");
+  const [content, setContent] = useState(
+    initialContent || initialDraft?.content || "",
+  );
+  const [importance, setImportance] = useState(
+    initialImportance || initialDraft?.importance || "",
+  );
   const [explanation, setExplanation] = useState(
-    initialDraft?.explanation || "",
+    initialExplanation || initialDraft?.explanation || "",
   );
   const [confidence, setConfidence] = useState<ConfidenceLevel | null>(
     initialDraft?.confidence || null,

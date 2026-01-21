@@ -18,35 +18,55 @@ model User {
 model Note {
   id             String    @id @default(uuid())
   userId         String
-  content        String
-  importance     String
-  explanation    String
-  state          String    // Strong, Weak, Forgotten
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
-  lastReviewedAt DateTime?
   
-  // SM-2 Spaced Repetition fields
-  nextReviewDate DateTime?           // When note is due for review
-  easeFactor     Float     @default(2.5)  // SM-2 ease factor (min 1.3)
-  interval       Int       @default(1)    // Days until next review
-  repetitions    Int       @default(0)    // Successful consecutive reviews
-
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reviews Review[]
-  flags   Flag[]   @relation("NoteFlags")
-  linkedFlags Flag[] @relation("LinkedNoteFlags") // Flags that link TO this note
+  // Current state derived from latest version's review status
+  currentVersionId String?
+  
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions NoteVersion[]
+  flags    Flag[]        @relation("NoteFlags")
+  linkedFlags Flag[]     @relation("LinkedNoteFlags")
 
   @@map("notes")
 }
 
+model NoteVersion {
+  id             String    @id @default(uuid())
+  noteId         String
+  versionNumber  Int       // 1, 2, 3... for ordering
+  
+  // Content snapshot
+  content        String
+  importance     String
+  explanation    String
+  initialState   String    // Strong or Weak (user's initial confidence)
+  
+  // Current state (changes via reviews)
+  state          String    // Strong, Weak, Forgotten
+  createdAt      DateTime  @default(now())
+  lastReviewedAt DateTime?
+  
+  // SM-2 Spaced Repetition fields (per version)
+  nextReviewDate DateTime?
+  easeFactor     Float     @default(2.5)
+  interval       Int       @default(1)
+  repetitions    Int       @default(0)
+
+  note    Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  reviews Review[]
+
+  @@map("note_versions")
+}
+
 model Review {
   id        String   @id @default(uuid())
-  noteId    String
-  outcome   String   // Yes, Unsure, No
+  versionId String
+  outcome   String   // still-understood, unsure, forgotten
   createdAt DateTime @default(now())
 
-  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  version NoteVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
 
   @@map("reviews")
 }
