@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { ShellContext } from "@/components/shell/ShellContext";
 
 export function RootShell({
   children,
@@ -13,6 +14,7 @@ export function RootShell({
   user?: any;
 }) {
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isZenMode, setIsZenMode] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -34,6 +36,10 @@ export function RootShell({
     }
   };
 
+  const toggleZenMode = () => {
+    setIsZenMode((prev) => !prev);
+  };
+
   const navigationItems = [
     {
       label: "Review",
@@ -46,15 +52,18 @@ export function RootShell({
   ];
 
   return (
-    <AppShell
-      navigationItems={navigationItems}
-      user={user}
-      isDarkMode={isDarkMode}
-      onToggleTheme={toggleTheme}
-      onNavigate={(href) => router.push(href)}
-      onLogout={() => signOut()}
-    >
-      {children}
-    </AppShell>
+    <ShellContext.Provider value={{ isZenMode, toggleZenMode }}>
+      <AppShell
+        navigationItems={navigationItems}
+        user={user}
+        isDarkMode={isDarkMode}
+        isZenMode={isZenMode}
+        onToggleTheme={toggleTheme}
+        onNavigate={(href) => router.push(href)}
+        onLogout={() => signOut()}
+      >
+        {children}
+      </AppShell>
+    </ShellContext.Provider>
   );
 }

@@ -1,3 +1,5 @@
+"use server";
+
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
 
@@ -5,6 +7,7 @@ export async function createNote(data: {
   content: string;
   importance: string;
   explanation: string;
+  initialState?: "Strong" | "Weak";
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Unauthorized");
@@ -19,7 +22,7 @@ export async function createNote(data: {
       importance: data.importance,
       explanation: data.explanation,
       userId: session.user.id,
-      state: "Strong", // Initial state
+      state: data.initialState || "Strong",
     },
   });
 }

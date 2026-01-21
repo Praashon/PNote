@@ -53,6 +53,7 @@ describe("Note Access Layer", () => {
         content: "test",
         importance: "High",
         explanation: "test",
+        initialState: "Strong",
       });
 
       expect(result).toEqual({
@@ -65,6 +66,31 @@ describe("Note Access Layer", () => {
           data: expect.objectContaining({
             userId: "user-1",
             state: "Strong",
+          }),
+        }),
+      );
+    });
+
+    it("should create note with Weak state when initialState is Unsure", async () => {
+      (auth as any).mockResolvedValue({ user: { id: "user-1" } });
+      (db.note.create as any).mockResolvedValue({
+        id: "note-2",
+        content: "test",
+        userId: "user-1",
+        state: "Weak",
+      });
+
+      await createNote({
+        content: "test",
+        importance: "High",
+        explanation: "test",
+        initialState: "Weak",
+      });
+
+      expect(db.note.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: "Weak",
           }),
         }),
       );
