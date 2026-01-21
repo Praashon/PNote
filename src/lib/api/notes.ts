@@ -71,3 +71,28 @@ export async function deleteNote(id: string) {
 
   return true;
 }
+
+/**
+ * Get notes due for review (max 5 per session)
+ * Notes are due if: nextReviewDate <= now OR nextReviewDate is null (never reviewed)
+ */
+export async function getDueNotes() {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized");
+
+  const now = new Date();
+
+  const notes = await db.note.findMany({
+    where: {
+      userId: session.user.id,
+      OR: [{ nextReviewDate: { lte: now } }, { nextReviewDate: null }],
+    },
+    orderBy: [
+      { nextReviewDate: "asc" }, // Oldest due first
+      { createdAt: "asc" }, // Then by creation date
+    ],
+    take: 5, // Max 5 per session
+  });
+
+  return notes;
+}

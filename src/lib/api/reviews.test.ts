@@ -12,7 +12,7 @@ vi.mock("@/lib/db", () => ({
     review: {
       create: vi.fn(),
     },
-    $transaction: vi.fn((callback) => callback(db)), // Mock transaction to run callback immediately
+    $transaction: vi.fn((callback) => callback(db)),
   },
 }));
 
@@ -20,20 +20,25 @@ vi.mock("@/lib/auth", () => ({
   auth: vi.fn(),
 }));
 
-describe("Review Business Logic", () => {
+describe("Review Business Logic with SM-2", () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  it("should transition state correctly for No outcome", async () => {
-    (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue({
-      id: "n1",
-      state: "Strong",
-      userId: "u1",
-    });
+  const mockNote = {
+    id: "n1",
+    state: "Strong",
+    userId: "u1",
+    easeFactor: 2.5,
+    interval: 6,
+    repetitions: 2,
+  };
 
-    await createReview({ noteId: "n1", outcome: "No" });
+  it("should transition state to Forgotten on 'forgotten' outcome", async () => {
+    (auth as any).mockResolvedValue({ user: { id: "u1" } });
+    (db.note.findFirst as any).mockResolvedValue(mockNote);
+
+    await createReview({ noteId: "n1", outcome: "forgotten" });
 
     expect(db.note.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -42,15 +47,11 @@ describe("Review Business Logic", () => {
     );
   });
 
-  it("should transition state correctly for Unsure outcome", async () => {
+  it("should transition state to Weak on 'unsure' outcome", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
-    (db.note.findFirst as any).mockResolvedValue({
-      id: "n1",
-      state: "Strong",
-      userId: "u1",
-    });
+    (db.note.findFirst as any).mockResolvedValue(mockNote);
 
-    await createReview({ noteId: "n1", outcome: "Unsure" });
+    await createReview({ noteId: "n1", outcome: "unsure" });
 
     expect(db.note.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -59,19 +60,36 @@ describe("Review Business Logic", () => {
     );
   });
 
-  it("should transition state correctly for Yes outcome", async () => {
+  it("should transition state to Strong on 'still-understood' outcome", async () => {
     (auth as any).mockResolvedValue({ user: { id: "u1" } });
     (db.note.findFirst as any).mockResolvedValue({
-      id: "n1",
+      ...mockNote,
       state: "Weak",
-      userId: "u1",
     });
 
-    await createReview({ noteId: "n1", outcome: "Yes" });
+    await createReview({ noteId: "n1", outcome: "still-understood" });
 
     expect(db.note.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ state: "Strong" }),
+      }),
+    );
+  });
+
+  it("should update SM-2 fields on review", async () => {
+    (auth as any).mockResolvedValue({ user: { id: "u1" } });
+    (db.note.findFirst as any).mockResolvedValue(mockNote);
+
+    await createReview({ noteId: "n1", outcome: "still-understood" });
+
+    expect(db.note.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          nextReviewDate: expect.any(Date),
+          easeFactor: expect.any(Number),
+          interval: expect.any(Number),
+          repetitions: expect.any(Number),
+        }),
       }),
     );
   });

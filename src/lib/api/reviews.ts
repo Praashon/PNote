@@ -1,9 +1,12 @@
+"use server";
+
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
+import { calculateSM2, outcomeToState, type ReviewOutcome } from "@/lib/sm2";
 
 export async function createReview(data: {
   noteId: string;
-  outcome: "Yes" | "Unsure" | "No";
+  outcome: ReviewOutcome;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Unauthorized");
@@ -14,18 +17,22 @@ export async function createReview(data: {
 
   if (!note) throw new Error("Note not found or unauthorized");
 
-  // Determine new state
-  let newState = note.state;
-  if (data.outcome === "No") {
-    newState = "Forgotten";
-  } else if (data.outcome === "Unsure") {
-    newState = "Weak";
-  } else if (data.outcome === "Yes") {
-    newState = "Strong";
-  }
+  // Calculate new SM-2 parameters
+  const sm2Result = calculateSM2(
+    {
+      easeFactor: note.easeFactor,
+      interval: note.interval,
+      repetitions: note.repetitions,
+    },
+    data.outcome,
+  );
+
+  // Map outcome to state
+  const newState = outcomeToState(data.outcome);
 
   // Atomic transaction
   return await db.$transaction(async (tx) => {
+    // Create review record
     const review = await tx.review.create({
       data: {
         noteId: data.noteId,
@@ -33,11 +40,16 @@ export async function createReview(data: {
       },
     });
 
+    // Update note with new SM-2 parameters and state
     await tx.note.update({
       where: { id: data.noteId },
       data: {
         state: newState,
         lastReviewedAt: new Date(),
+        nextReviewDate: sm2Result.nextReviewDate,
+        easeFactor: sm2Result.easeFactor,
+        interval: sm2Result.interval,
+        repetitions: sm2Result.repetitions,
       },
     });
 
