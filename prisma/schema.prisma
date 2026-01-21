@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  notes     Note[]
+  @@map("users")
+}
+
+model Note {
+  id             String    @id @default(uuid())
+  userId         String
+  content        String
+  importance     String
+  explanation    String
+  state          String    // Strong, Weak, Forgotten
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  lastReviewedAt DateTime?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews Review[]
+  flags   Flag[]   @relation("NoteFlags")
+  linkedFlags Flag[] @relation("LinkedNoteFlags") // Flags that link TO this note
+
+  @@map("notes")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  noteId    String
+  outcome   String   // Yes, Unsure, No
+  createdAt DateTime @default(now())
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model Flag {
+  id           String   @id @default(uuid())
+  noteId       String
+  type         String   // Contradiction, Vagueness, etc
+  text         String
+  linkedNoteId String?
+  status       String   // Active, Acknowledged
+  createdAt    DateTime @default(now())
+
+  note       Note  @relation("NoteFlags", fields: [noteId], references: [id], onDelete: Cascade)
+  linkedNote Note? @relation("LinkedNoteFlags", fields: [linkedNoteId], references: [id])
+
+  @@map("flags")
+}
